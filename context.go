@@ -24,9 +24,10 @@ type Kind string
 const (
 	// KindCanonical: un canónico (resourceType, url) con más de un candidato.
 	KindCanonical Kind = "canonical"
-	// KindSearchParameter: un base:code con más de un SearchParameter de URL
-	// distinta (plan 002 §3.2).
-	KindSearchParameter Kind = "base-code"
+	// KindSearchParameter: un (tipo de recurso concreto, code) con más de un
+	// SearchParameter candidato, o bloqueado por un canónico sin resolver
+	// (ADR-003 §2, plan 006).
+	KindSearchParameter Kind = "search-parameter"
 )
 
 // Candidate es una definición candidata.
@@ -44,9 +45,10 @@ type Candidate struct {
 // Conflict explica una elección entre varias definiciones.
 type Conflict struct {
 	Kind Kind
-	// ResourceType es el tipo del canónico; vacío en un KindSearchParameter.
+	// ResourceType es el tipo del canónico o, en un KindSearchParameter, el tipo
+	// de recurso concreto cuyo code se decide.
 	ResourceType string
-	// Key es la URL del canónico, o "base:code" en un KindSearchParameter.
+	// Key es la URL del canónico, o el code en un KindSearchParameter.
 	Key string
 	// Candidates están ordenados por package y archivo.
 	Candidates []Candidate
@@ -108,6 +110,8 @@ type Context struct {
 	conflicts  []Conflict
 	types      []string                     // tipos de recurso (concretos y abstractos), ordenados
 	concrete   []string                     // los que no son abstractos, ordenados
+	abstract   []string                     // los abstractos, ordenados
+	selections []SelectionResult            // plan 006: el resultado de cada selección, ordenado
 	chains     map[string][]string          // tipo -> él y sus bases por baseDefinition
 	spByType   map[string][]SearchParameter // resultado de SearchParameters
 	model      *Model                       // plan 003: se construye en NewContext
@@ -216,10 +220,16 @@ func parseResource(r *Resource) (parsed, error) {
 // no se pueda leer, que la herencia de tipos esté rota (baseDefinition sin
 // resolver, ciclo, dos StructureDefinition para un mismo tipo) o que un
 // SearchParameter no tenga code o base. Un canónico sin resolver no es error:
-// queda en Conflicts.
-func NewContext(set *Set) (*Context, error) {
+// queda en Conflicts. WithSelection da las selecciones del llamador para los
+// (tipo, code) con varias definiciones; una inválida no es error, queda en
+// Selections.
+func NewContext(set *Set, opts ...ContextOption) (*Context, error) {
 	if set == nil {
 		return nil, errors.New("NewContext: nil Set")
+	}
+	var o contextOptions
+	for _, opt := range opts {
+		opt(&o)
 	}
 	c := &Context{
 		set:        set,
@@ -275,7 +285,7 @@ func NewContext(set *Set) (*Context, error) {
 	if err := c.buildTypes(keys, docs); err != nil {
 		return nil, err
 	}
-	if err := c.buildSearchParameters(keys, docs); err != nil {
+	if err := c.buildSearchParameters(keys, docs, o.selections); err != nil {
 		return nil, err
 	}
 	var err error
@@ -375,10 +385,10 @@ func canonicalConflict(k key, cs []*cand, d decision) Conflict {
 	return cf
 }
 
-// Conflicts devuelve cada canónico con más de un candidato y cada base:code de
-// SearchParameter con más de una definición, con el ganador y el paso que lo
-// decidió, o «sin resolver». El orden es determinista: canónicos primero, por
-// tipo y clave. Es una copia: el llamador puede modificarla.
+// Conflicts devuelve cada canónico con más de un candidato y cada (tipo de
+// recurso concreto, code) de SearchParameter con más de una candidata o bloqueado
+// por un canónico sin resolver, con el ganador y el paso que lo decidió, o «sin
+// resolver». El orden es determinista: por clase, tipo y clave. Es una copia: el llamador puede modificarla.
 func (c *Context) Conflicts() []Conflict {
 	out := make([]Conflict, len(c.conflicts))
 	for i, cf := range c.conflicts {
@@ -596,12 +606,16 @@ func (c *Context) Explain(resourceType, canonical string) (Conflict, error) {
 // SearchParameters.
 func (c *Context) ResourceTypes() []string { return slices.Clone(c.concrete) }
 
+// AbstractResourceTypes devuelve los tipos de recurso abstractos del Set,
+// ordenados: los StructureDefinition de kind resource que no son perfiles y son
+// abstractos. Cuentan para la herencia y se pueden pedir a SearchParameters.
+func (c *Context) AbstractResourceTypes() []string { return slices.Clone(c.abstract) }
+
 // SearchParameters devuelve los SearchParameter de un tipo de recurso, concreto
-// o abstracto: los propios y los heredados por baseDefinition, deduplicados por
-// code (el del tipo gana sobre el heredado). El orden es por nivel, del tipo
-// hacia la raíz, y por code dentro del nivel. Un base:code sin resolver
-// (ADR-003) no aparece, ni lo hereda el tipo del nivel siguiente. Un tipo
-// desconocido da nil.
+// o abstracto: los candidatos del tipo y de sus ancestros por baseDefinition,
+// con un solo ganador por code (ADR-003 §2). El orden es por nivel del ganador,
+// del tipo hacia la raíz, y por code dentro del nivel. Un code sin resolver no
+// aparece. Un tipo desconocido da nil.
 func (c *Context) SearchParameters(resourceType string) []SearchParameter {
 	sps, ok := c.spByType[resourceType]
 	if !ok {

@@ -1,0 +1,10 @@
+COST r4-us-core-6.1.0+selection newcontext_ms=75 heap_kb=44825 rss_kb=91424
+COST r4-us-core-6.1.0+selection newcontext_ms=74 heap_kb=44827 rss_kb=91568
+COST r4-us-core-6.1.0+selection newcontext_ms=78 heap_kb=44821 rss_kb=91584
+COST r4-us-core-6.1.0+selection newcontext_ms=75 heap_kb=44834 rss_kb=91840
+COST r4-us-core-6.1.0+selection newcontext_ms=74 heap_kb=44821 rss_kb=91552
+COST r4-carin-bb+selection newcontext_ms=117 heap_kb=295731 rss_kb=362880
+COST r4-carin-bb+selection newcontext_ms=115 heap_kb=295714 rss_kb=362128
+COST r4-carin-bb+selection newcontext_ms=117 heap_kb=295717 rss_kb=361952
+COST r4-carin-bb+selection newcontext_ms=119 heap_kb=295697 rss_kb=362528
+COST r4-carin-bb+selection newcontext_ms=119 heap_kb=295728 rss_kb=362880

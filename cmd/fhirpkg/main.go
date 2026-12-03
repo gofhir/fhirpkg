@@ -171,7 +171,7 @@ func runContext(args []string) error {
 	}
 	for _, kind := range []fhirpkg.Kind{fhirpkg.KindCanonical, fhirpkg.KindSearchParameter} {
 		var parts []string
-		for _, st := range []fhirpkg.Step{fhirpkg.StepSeries, fhirpkg.StepStatus, fhirpkg.StepPublisher, fhirpkg.StepVersion, fhirpkg.StepLastUpdated, fhirpkg.StepNotExperimental, fhirpkg.StepCore, fhirpkg.StepUnresolved} {
+		for _, st := range []fhirpkg.Step{fhirpkg.StepSeries, fhirpkg.StepStatus, fhirpkg.StepPublisher, fhirpkg.StepVersion, fhirpkg.StepLastUpdated, fhirpkg.StepSelected, fhirpkg.StepNotExperimental, fhirpkg.StepClosestBase, fhirpkg.StepCore, fhirpkg.StepUnresolved} {
 			if n := byStep[kind][st]; n > 0 {
 				parts = append(parts, fmt.Sprintf("%s %d", st, n))
 			}

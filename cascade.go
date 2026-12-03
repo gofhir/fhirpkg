@@ -19,9 +19,12 @@ const (
 	StepPublisher   Step = "publisher"
 	StepVersion     Step = "version-order"
 	StepLastUpdated Step = "last-updated"
-	// Pasos de dos SearchParameter con el mismo base:code y distinta URL
-	// (plan 002 §3.2).
+	// Pasos de los SearchParameter de un (tipo, code), en su orden (ADR-003 §2,
+	// plan 006): la selección del llamador, el no experimental, el nivel más
+	// cercano en la herencia del tipo y el núcleo.
+	StepSelected        Step = "selected"
 	StepNotExperimental Step = "not-experimental"
+	StepClosestBase     Step = "closest-base"
 	StepCore            Step = "core-first"
 	// StepUnresolved: ningún paso separó a los candidatos.
 	StepUnresolved Step = "unresolved"

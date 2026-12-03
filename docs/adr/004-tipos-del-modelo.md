@@ -41,6 +41,17 @@ El validador acepta `as(MetadataResource)` en R4, pero acepta del mismo modo los
 
 El modelo se construye en `NewContext` (no perezosamente) para fallar cerrado: un `StructureDefinition` ilegible, una `baseDefinition` que no resuelve a un tipo, un ciclo, un camino fuera de su tipo o repetido, un `targetProfile` que no resuelve o dos SD ganadores de URL distinta para un tipo son errores de `NewContext`. Costo medido en `make evidence`.
 
+## D5 — `Binding` (plan 006)
+
+`Model.Binding(path) (strength, valueSet string, ok bool)` expone `ElementDefinition.binding` de los tipos del modelo, con el contrato de rutas de `ResolvePath`: el camino con `[x]` (`UsageContext.value[x]`) y no el de un tipo elegido. Reglas:
+
+- Un elemento con `contentReference` no declara binding propio (`eld-5`); un binding junto a un `contentReference`, o un binding sin `strength`, es un error de `NewContext`.
+- Un elemento con `contentReference` y sus descendientes, a cualquier profundidad, tienen los bindings del elemento al que apunta (`Questionnaire.item.item.item.type` tiene el de `Questionnaire.item.type`). `Binding` normaliza el camino segmento a segmento: cada prefijo con `contentReference` se cambia por su destino, sin recursión (cada paso consume un segmento, así que termina siempre). El modelo guarda solo los binding propios de cada snapshot.
+- Los perfiles (`derivation` `constraint`) no entran: el modelo son los tipos base. `Binding` no entra en `Paths()`.
+- `valueSet` se devuelve tal como viene, con su `|versión` si la trae.
+
+**Verificación:** `TestModelBinding`, `TestModelBindingBrokenDefinitionsAreErrors`, `TestModelBindingDoesNotDependOnOrder`, `TestRealBindingSpecCases` (Money.currency, Observation.status y code, UsageContext.value[x], Quantity.comparator, Questionnaire.item.type) y `TestRealBindingOracle` contra `scripts/binding_oracle.py` (1180, 1339 y 1650 binding propios y 291, 386 y 475 caminos expandidos por contentReference, hasta 3 niveles, en R4, R4B y R5).
+
 ## Consecuencias
 
 - Los tipos por versión están fijados en `testdata/golden/*-types.txt` (209, 206 y 231): un tipo nuevo en un package cambia el dorado.

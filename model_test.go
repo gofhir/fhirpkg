@@ -676,6 +676,14 @@ func dump(m *Model) string {
 			m.TypeOf(p), m.ParentType(p), m.IsResource(p), m.HasType(p), m.ChoiceTypes(p), m.ReferenceTargets(p),
 			m.ResolvePath(p), m.ChildElements(p), m.FHIRTypeOf(p), min, max, ok)
 	}
+	// Plan 006: los binding propios de cada snapshot (los de un
+	// contentReference se resuelven en Binding, no se guardan).
+	bs := make([]string, 0, len(m.binding))
+	for p, bd := range m.binding {
+		bs = append(bs, fmt.Sprintf("binding %s|%s|%s\n", p, bd.Strength, bd.ValueSet))
+	}
+	sort.Strings(bs)
+	b.WriteString(strings.Join(bs, ""))
 	return b.String()
 }
 

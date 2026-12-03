@@ -1,0 +1,26 @@
+COST r4 open_ms=389 newcontext_ms=117 rss_kb=137520
+COST r4 open_ms=364 newcontext_ms=122 rss_kb=147968
+COST r4 open_ms=363 newcontext_ms=115 rss_kb=147600
+COST r4 open_ms=363 newcontext_ms=115 rss_kb=137040
+COST r4 open_ms=360 newcontext_ms=114 rss_kb=137584
+COST r4b open_ms=563 newcontext_ms=152 rss_kb=173104
+COST r4b open_ms=550 newcontext_ms=150 rss_kb=172992
+COST r4b open_ms=541 newcontext_ms=152 rss_kb=172960
+COST r4b open_ms=544 newcontext_ms=156 rss_kb=172512
+COST r4b open_ms=543 newcontext_ms=151 rss_kb=172560
+COST r5 open_ms=464 newcontext_ms=161 rss_kb=183776
+COST r5 open_ms=447 newcontext_ms=171 rss_kb=183584
+COST r5 open_ms=438 newcontext_ms=163 rss_kb=183840
+COST r5 open_ms=445 newcontext_ms=161 rss_kb=183584
+COST r5 open_ms=435 newcontext_ms=160 rss_kb=183728
+COST r4-carin-bb open_ms=924 newcontext_ms=124 rss_kb=360816
+COST r4-carin-bb open_ms=919 newcontext_ms=124 rss_kb=361504
+COST r4-carin-bb open_ms=915 newcontext_ms=121 rss_kb=362112
+COST r4-carin-bb open_ms=909 newcontext_ms=117 rss_kb=362624
+COST r4-carin-bb open_ms=910 newcontext_ms=123 rss_kb=362144
+COST r4-us-core-6.1.0 open_ms=204 newcontext_ms=75 rss_kb=90624
+COST r4-us-core-6.1.0 open_ms=205 newcontext_ms=75 rss_kb=90784
+COST r4-us-core-6.1.0 open_ms=206 newcontext_ms=77 rss_kb=90480
+COST r4-us-core-6.1.0 open_ms=205 newcontext_ms=78 rss_kb=90800
+COST r4-us-core-6.1.0 open_ms=204 newcontext_ms=78 rss_kb=90528
+

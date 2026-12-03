@@ -1,4 +1,4 @@
-# ADR-003 — Precedencia de canónicos repetidos y de `base:code` repetido
+# ADR-003 — Precedencia de canónicos repetidos y de código repetido por tipo
 
 **Estado:** Propuesta. Las reglas las decidió el usuario (02-11-2026, plan 002 §3 y §8); pasa a Aceptada cuando CI corra su verificación (`NUCLEO.md` §3: el repo aún no tiene CI) y termine el code review del plan 002. **Plan:** [002](../plans/002-canonicos-y-searchparameter.md). **Dorado:** [`testdata/golden/`](../../testdata/golden/).
 
@@ -32,17 +32,25 @@ Lo que declara un algoritmo que sus versiones no cumplen no se descarta: se infi
 
 **Resolución.** `Resolve(tipo, canónico)` sin versión devuelve el ganador decidido al construir el `Context`; sin ganador, `ErrUnresolved` con los candidatos y los pasos. `url|version` devuelve la definición con esa versión si es única entre los visibles; si hay varias con esa versión, `ErrUnresolved`. `#fragmento` devuelve el recurso contenido con ese `id`. `ResolveFrom(pkg, ...)` aplica lo mismo sobre los candidatos del cierre de dependencias de `pkg` (él mismo y sus dependencias en el lock, transitivas): una IG no ve las definiciones de otra de la que no depende, y un empate global puede resolverse desde un package que ve menos candidatos.
 
-### 2. `base:code` repetido (SearchParameter)
+### 2. Código repetido en un tipo de recurso (SearchParameter; plan 006)
 
-Parte de un SearchParameter por URL (el ganador de la cascada anterior: la misma URL en dos packages es un canónico). Dos con URL distinta y el mismo `base:code` se deciden así:
+Absorbe la ADR-009 de `searchindex`: una sola precedencia, en este repo.
 
-1. `StepNotExperimental`: el no `experimental` le gana al `experimental` (A-H1). Si todos lo son, no separa.
-2. `StepCore`: el del núcleo del lock le gana al de una IG. Si ninguno o todos lo son, no separa.
-3. `StepUnresolved`: es un `Conflict` y `SearchParameters` excluye ese `code` en ese tipo. Un `base:code` sin resolver también bloquea el mismo `code` en los niveles siguientes de la herencia (no se cae al de un ancestro sin saberlo).
+**Unidad.** El par (tipo de recurso concreto, `code`). Sus candidatas son los SearchParameter de canónico resuelto con ese `code` cuya `base` esté en la cadena de herencia del tipo (`baseDefinition`); cada uno cuenta una vez, en su nivel más cercano. Los tipos abstractos no tienen conflictos propios (`AbstractResourceTypes()`); `SearchParameters(abstracto)` los resuelve, pero `Conflicts()` solo informa por tipo concreto. `Conflict.ResourceType` es el tipo y `Conflict.Key` el `code`.
 
-**Un SearchParameter cuyo canónico queda sin resolver** (misma URL en dos packages, sin ganador) no desaparece: cada candidato aporta sus propios pares `base:code` (sus `base` por su `code`; sin producto cruzado entre candidatos) y todos quedan sin resolver (si los pares de los candidatos difieren, se registra en el `Trace`). La regla es la de un SearchParameter resuelto: un candidato sin `base` no aplica a ningún tipo y no aporta (el Conflict del canónico es el rastro), y uno con `base` y sin `code` es un error (ronda 2, puntos 4 y 5), y ese `base:code` bloquea el `code` también en los ancestros (code review ronda 1, M1).
+**Orden de precedencia** (cada paso se aplica solo si quedan varias):
 
-`SearchParameters(tipo)` devuelve los del tipo y los heredados por `baseDefinition`, deduplicados por `code` (el del tipo gana), por nivel y por `code` dentro del nivel. Un SearchParameter sin `base` no se indexa (abajo).
+1. `StepSelected`: la selección del llamador (`WithSelection`, abajo) para esa URL y ese tipo.
+2. `StepNotExperimental`: las experimentales pierden contra cualquier no experimental, en todos los niveles. Un `experimental` ausente cuenta como no experimental (R5 `meaningWhenMissing`; en R4 y R4B no hay otra lectura).
+3. `StepClosestBase`: el nivel más cercano en la cadena (el tipo, después sus ancestros).
+4. `StepCore`: la del núcleo del lock le gana a la de una IG.
+5. `StepUnresolved`: el `code` sale de `SearchParameters(tipo)` y queda en `Conflicts()`.
+
+Cambios de comportamiento frente a la ADR-003 anterior (por `base:code`, nivel antes que `experimental`): un `Patient-x` experimental pierde contra un `Resource-x` no experimental; R5 `CodeSystem.effective` y `ValueSet.effective` pasan a decidirse por el núcleo (`StepCore`), no a quedar sin resolver; `_text` en R4B y R5 lo gana `DomainResource-text` por nivel; `_filter` queda sin resolver en cada tipo concreto (141 en R4B, 158 en R5), no una vez por `Resource`; con IG, `us-core-observation-{patient,code,date,status}` y los seis códigos de CARIN BB sin selección los decide el núcleo.
+
+**Canónico sin resolver** (misma URL en dos packages, sin ganador). Cada candidato aporta sus propios pares (base por `code`, sin producto cruzado) y **bloquea** todo (tipo, `code`) al que llega, también en los ancestros: no se cae a otra definición sin saberlo. Si los candidatos difieren en `base` o `code`, todos los pares de su unión quedan sin resolver y el `Trace` lo dice. Un candidato sin `base` no aporta; con `base` y sin `code` es un error.
+
+**Selección.** `WithSelection(...Selection{Type, URL, Source})` es una opción de `NewContext`; `Context.Selections()` devuelve un `SelectionResult` por selección, en orden estable (no depende del orden de entrada). Una selección inválida **nunca** hace fallar `NewContext`: queda con `Applied` falso y un `Diagnostic`: la URL no es un canónico con versión opcional, no existe, es de un canónico sin resolver, es ambigua por versión, el tipo no es concreto, no aplica al tipo, otra selección para el mismo `code` (el código queda sin resolver), u otra versión de la misma URL para el mismo tipo (ninguna se aplica). Una selección válida de otra URL gana aunque el código esté bloqueado; la del mismo canónico sin resolver sin `|versión` no se aplica. Con `|versión` elige a ese candidato solo si la resolución exacta es única. Una selección de la única candidata no es un conflicto.
 
 ### 3. Tipos de recurso y herencia
 
@@ -58,9 +66,9 @@ Un tipo de recurso es un `StructureDefinition` de `kind` `resource` que no es un
 
 | Caso | Gana | Paso | Test |
 | --- | --- | --- | --- |
-| `_id` y `Condition:subject`, R4, R4B y R5 | `Resource-id` y `Condition-subject` (normativos) sobre `example` y `example-reference` (experimentales) | `not-experimental` | `TestRealMeasuredCases` |
-| `Resource:_filter`, R4B y R5 | Nadie; se excluye (`Resource-filter` y `filter`, ambos del núcleo, ninguno experimental). No ocurre en R4 | `unresolved` | `TestRealMeasuredCases` |
-| R5 `CodeSystem:effective` y `ValueSet:effective` | `MetadataResource-effective` (núcleo) sobre la IG (A-I1) | `core-first` | `TestRealMeasuredCases` |
+| `_id` (por tipo) y `Condition:subject`, R4, R4B y R5 | `Resource-id` y `Condition-subject` (normativos) sobre `example` y `example-reference` (experimentales) | `not-experimental` | `TestRealMeasuredCases` |
+| `_filter` en cada tipo concreto (141 en R4B, 158 en R5) | Nadie; se excluye (`Resource-filter` y `filter`, ambos del núcleo, ninguno experimental). No ocurre en R4 | `unresolved` | `TestRealMeasuredCases` |
+| R5 `CodeSystem.effective` y `ValueSet.effective` | `MetadataResource-effective` (núcleo) sobre la IG (A-I1) | `core-first` | `TestRealMeasuredCases` |
 | R4, los 13 SearchParameter repetidos con `uv.extensions.r4` | La IG (`active`) sobre el núcleo (`draft`) | `publication-status` | `TestRealMeasuredCases` |
 | R4B `valueset-extensions-ValueSet-workflow` | `uv.extensions.r4` (`active`) sobre `uv.extensions.r4b` (`retired`) y `r4b.core` (`draft`) | `publication-status` | `TestRealMeasuredCases` |
 | R4B `valueset-trusted-expansion` (una extensión) | `r4b.core` | `publication-status` | `TestRealMeasuredCases` |
@@ -80,11 +88,22 @@ Las cuentas por paso de los tres conjuntos (R4: status 645, publicador 1.151, ve
 - **Diferencia deliberada con `searchindex`:** para el núcleo solo, la lista de `code` por tipo es idéntica en R4, R4B y R5, salvo `_filter` en R4B y R5, que aquí se excluye por quedar sin resolver y que `searchindex` conserva con una de las dos definiciones (`TestRealInheritanceMatchesSearchIndex`).
 - `Resolve` y `ResolveFrom` llevan el tipo de recurso (vacío si la URL no la usan dos tipos): el plan decía `Resolve(canónico)`, pero la clave `(resourceType, url)` (A-M3) hace ambigua una URL sin tipo.
 
+## Verificación
+
+- Reglas sintéticas, en R4, R4B y R5 y con cuatro variantes de orden y de URL: `TestBaseCodeRules`, `TestSingleCandidateIsNotAConflictAndLosersLeaveOnlyWhereTheyLose`, `TestConflictsAreRecordedPerConcreteType`, `TestAbstractAndConcreteResourceTypesPerVersion`, `TestUnresolvedCanonicalBlocksTheCode`, `TestUnresolvedCanonicalWithCandidatesThatDisagree`, `TestRulesDoNotDependOnOrderOrURLs`.
+- Selección: `TestSelectionBeatsTheOtherRules`, `TestSelectionOfTheOnlyCandidateIsNotAConflict`, `TestSelectionDiagnostics`, `TestTwoDifferentSelectionsLeaveTheCodeUnresolved`, `TestSelectionWithAVersion`, `TestSelectionAgainstAnUnresolvedCanonical`, `TestSelectionsAreSortedAndIndependentOfInputOrder`.
+- Packages reales (`make check-packages`): `TestRealCoreRules`, `TestRealR5ExtensionsEffectiveIsDecidedByTheCore`, `TestRealUSCore`, `TestRealCARINBBAndMCODE`, `TestRealPackageOrderDoesNotChangeTheRules`, y el oráculo independiente `scripts/oracle_conflicts.py` (sin fhirpkg, lee los `.tgz`) en `TestConflictsMatchIndependentOracle`.
+- Dorado de `Conflicts()`: `testdata/golden/*-conflicts.tsv` (`make golden`).
+- Manifiesto efectivo antes y después: `TestWriteEffectiveManifest` y `scripts/manifest_diff.py`.
+- Con `searchindex`: `TestSearchIndexWithContextDefinitions` (`make parity`).
+- Mutaciones: `make mutations`.
+
 ## Consecuencias
 
+- `Conflicts()` informa por (tipo concreto, `code`), no por `base:code`; el dorado cambió en consecuencia.
 - Un canónico sin resolver no es error de `Open` ni de `NewContext`: queda en `Conflicts()` y falla `Resolve`.
 - Cambiar una regla cambia el dorado: `make golden` y revisar el diff.
-- `searchindex` adopta esta cascada en la tajada 3; hoy aplica solo `status` → semver con `Overrides()`.
+- `searchindex` adopta esta precedencia (y deja su ADR-009) con su plan 009.
 
 ## Alternativas descartadas
 

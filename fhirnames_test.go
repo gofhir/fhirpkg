@@ -30,7 +30,9 @@ var formatLiterals = map[string]bool{
 	`"unresolved"`:         true, // Step
 	`"single"`:             true, // Step
 	`"canonical"`:          true, // Kind
-	`"base-code"`:          true, // Kind
+	`"search-parameter"`:   true, // Kind
+	`"selected"`:           true, // Step (plan 006)
+	`"closest-base"`:       true, // Step (plan 006)
 	`"01"`:                 true, // fhirDateKey: mes y día por defecto
 	`"0000"`:               true, // fhirDateKey: el año 0000 no es una fecha FHIR (datatypes.html)
 	`")"`:                  true, // separador en un mensaje

@@ -1,6 +1,9 @@
 package fhirpkg
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Model es el modelo de tipos de una versión de FHIR, construido desde los
 // StructureDefinition ganadores del Context (plan 003). Es inmutable y seguro
@@ -20,9 +23,10 @@ type Model struct {
 	children  map[string][]string
 	fhirType  map[string]string
 	card      map[string]cardinality
-	summary   map[string]bool // plan 005: los caminos con isSummary verdadero
-	modifier  map[string]bool // plan 005: los caminos con isModifier verdadero
-	norm      normState       // plan 004: la caché del normalizador
+	summary   map[string]bool    // plan 005: los caminos con isSummary verdadero
+	modifier  map[string]bool    // plan 005: los caminos con isModifier verdadero
+	binding   map[string]Binding // plan 006: los caminos con binding
+	norm      normState          // plan 004: la caché del normalizador
 }
 
 type typeInfo struct {
@@ -122,6 +126,56 @@ func (m *Model) IsSummary(path string) bool { return m.summary[path] }
 // IsModifier informa si el elemento tiene ElementDefinition.isModifier
 // verdadero (plan 005); se lee igual que IsSummary.
 func (m *Model) IsModifier(path string) bool { return m.modifier[path] }
+
+// Binding es el binding de un elemento: la fuerza y el ValueSet tal como los
+// declara el snapshot.
+type Binding struct {
+	// Strength es ElementDefinition.binding.strength (required, extensible,
+	// preferred o example), tal como viene.
+	Strength string
+	// ValueSet es ElementDefinition.binding.valueSet literal, con |versión si la
+	// trae; vacío si el binding no lo declara (es 0..1). El modelo no lo resuelve:
+	// si existe o está resuelto lo decide quien lo usa con Context.Resolve.
+	ValueSet string
+}
+
+// Binding devuelve la fuerza y el ValueSet del binding del elemento, por su
+// camino tal como lo escribe el snapshot (plan 006, P4). ok es false si el
+// elemento no tiene binding o el camino no es uno del snapshot: un elemento de
+// varios tipos se pide con [x] ("UsageContext.value[x]"), y su variante
+// ("UsageContext.valueCodeableConcept") o el nombre sin sufijo no tienen binding.
+// Un elemento con contentReference trae el binding del elemento referido, y lo
+// mismo sus descendientes a cualquier profundidad (elementdefinition.html: el
+// destino aporta «all the rules ... including ... bindings»): el camino se
+// normaliza segmento a segmento y cada prefijo con contentReference se cambia por
+// su destino, de modo que "Questionnaire.item.item.item.type" es el de
+// "Questionnaire.item.type". Los perfiles quedan fuera: el modelo es el de los
+// tipos base.
+func (m *Model) Binding(path string) (strength, valueSet string, ok bool) {
+	b, ok := m.binding[m.redirect(path)]
+	return b.Strength, b.ValueSet, ok
+}
+
+// redirect reemplaza cada prefijo del camino que tenga contentReference por su
+// destino. Recorre los segmentos una sola vez, sin recursión: cada paso consume
+// un segmento, así que termina aunque los destinos formen ciclos de tipos.
+func (m *Model) redirect(path string) string {
+	if len(m.elsewhere) == 0 {
+		return path
+	}
+	var acc string
+	for i, seg := range strings.Split(path, ".") {
+		if i == 0 {
+			acc = seg
+			continue
+		}
+		acc += "." + seg
+		if to, ok := m.elsewhere[acc]; ok {
+			acc = to
+		}
+	}
+	return acc
+}
 
 // Types son los nombres de los tipos, ordenados. Es una copia.
 func (m *Model) Types() []string { return append([]string(nil), m.names...) }

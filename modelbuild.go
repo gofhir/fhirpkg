@@ -27,7 +27,11 @@ type elementDoc struct {
 	IsSummary        bool   `json:"isSummary"`
 	IsModifier       bool   `json:"isModifier"`
 	ContentReference string `json:"contentReference"`
-	Base             struct {
+	Binding          *struct {
+		Strength string `json:"strength"`
+		ValueSet string `json:"valueSet"`
+	} `json:"binding"`
+	Base struct {
 		Path string `json:"path"`
 	} `json:"base"`
 	Type []elementTypeDoc `json:"type"`
@@ -96,6 +100,7 @@ func (c *Context) buildModel(keys []key, docs map[*cand]parsed) (*Model, error) 
 		card:      map[string]cardinality{},
 		summary:   map[string]bool{},
 		modifier:  map[string]bool{},
+		binding:   map[string]Binding{},
 	}
 	for name := range defs {
 		m.names = append(m.names, name)
@@ -260,9 +265,10 @@ func (b *modelBuilder) addElements(d *typeDef) error {
 		b: b, d: d, typeName: typeName,
 		where:   d.cand.pkgID + ": " + d.url + " (" + typeName + ")",
 		seen:    map[string]bool{},
-		crs:     map[string]bool{},   // caminos con contentReference
-		claimed: map[string]string{}, // camino indexado -> elemento que lo reclama
-		ids:     map[string]bool{},   // los id vistos, rebanadas incluidas
+		crs:     map[string]bool{},    // caminos con contentReference
+		claimed: map[string]string{},  // camino indexado -> elemento que lo reclama
+		ids:     map[string]bool{},    // los id vistos, rebanadas incluidas
+		binding: map[string]Binding{}, // los binding propios de este tipo, por camino
 	}
 	elements := doc.Snapshot.Element
 
@@ -293,6 +299,9 @@ func (b *modelBuilder) addElements(d *typeDef) error {
 			return err
 		}
 	}
+	for path, b := range p.binding {
+		p.b.m.binding[path] = b
+	}
 	return nil
 }
 
@@ -308,6 +317,7 @@ type snapshotPass struct {
 	crs      map[string]bool
 	claimed  map[string]string
 	ids      map[string]bool
+	binding  map[string]Binding
 }
 
 // notePath comprueba la identidad de un elemento (id, path, rebanada, raíz del
@@ -369,6 +379,9 @@ func (p *snapshotPass) addElement(e elementDoc) error {
 	if isSlice(e) {
 		return nil
 	}
+	if err := p.noteBinding(e); err != nil {
+		return err
+	}
 	i := strings.LastIndex(e.Path, ".")
 	if i < 0 {
 		return nil // la raíz del tipo
@@ -396,6 +409,12 @@ func (p *snapshotPass) addElement(e elementDoc) error {
 	if isChoice {
 		return p.addChoice(e, parent+"."+base, codes, lo, hi)
 	}
+	return p.addPlain(e, codes, lo, hi)
+}
+
+// addPlain indexa un elemento de un solo camino (sin [x] ni contentReference).
+func (p *snapshotPass) addPlain(e elementDoc, codes []string, lo, hi int32) error {
+	m := p.b.m
 	if err := p.claim(e, e.Path, lo, hi); err != nil {
 		return err
 	}
@@ -412,6 +431,24 @@ func (p *snapshotPass) addElement(e elementDoc) error {
 	if len(e.Type) == 1 {
 		p.b.addFHIRType(p.d, e, e.Path)
 	}
+	return nil
+}
+
+// noteBinding anota el binding del elemento, tal como lo declara el snapshot
+// (con [x] en el camino de un elemento de varios tipos). eld-5: «if the element
+// definition has a contentReference, it cannot have type, ... or binding».
+func (p *snapshotPass) noteBinding(e elementDoc) error {
+	if e.Binding == nil {
+		return nil
+	}
+	if e.ContentReference != "" {
+		return fmt.Errorf("%s: %q: the element has a content reference and a binding (eld-5)", p.where, e.Path)
+	}
+	// elementdefinition.html, binding.strength: 1..1.
+	if e.Binding.Strength == "" {
+		return fmt.Errorf("%s: %q: the binding has no strength", p.where, e.Path)
+	}
+	p.binding[e.Path] = Binding{Strength: e.Binding.Strength, ValueSet: e.Binding.ValueSet}
 	return nil
 }
 

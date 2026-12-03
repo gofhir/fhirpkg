@@ -137,7 +137,7 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 		if !ok || s.URL != spBase+"Observation-code" {
 			t.Errorf("%+v, %v", s, ok)
 		}
-		cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code")
+		cf := conflictFor(t, c, KindSearchParameter, "Observation", "code")
 		if winnerOf(cf) != coreID || cf.DecidedBy != StepNotExperimental || len(cf.Candidates) != 2 {
 			t.Errorf("%+v", cf)
 		}
@@ -149,7 +149,7 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 		if !ok || s.URL != spBase+"ig-code" || s.Package != aID {
 			t.Errorf("%+v, %v", s, ok)
 		}
-		if cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code"); cf.DecidedBy != StepNotExperimental || winnerOf(cf) != aID {
+		if cf := conflictFor(t, c, KindSearchParameter, "Observation", "code"); cf.DecidedBy != StepNotExperimental || winnerOf(cf) != aID {
 			t.Errorf("%+v", cf)
 		}
 	})
@@ -159,7 +159,7 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 		if !ok || s.URL != spBase+"Observation-code" || s.Package != coreID {
 			t.Errorf("%+v, %v", s, ok)
 		}
-		if cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code"); cf.DecidedBy != StepCore || winnerOf(cf) != coreID {
+		if cf := conflictFor(t, c, KindSearchParameter, "Observation", "code"); cf.DecidedBy != StepCore || winnerOf(cf) != coreID {
 			t.Errorf("%+v", cf)
 		}
 	})
@@ -168,11 +168,11 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 		if _, ok := pick(c, "foo"); ok {
 			t.Error("an unresolved code is still listed")
 		}
-		cf := conflictFor(t, c, KindSearchParameter, "", "Observation:foo")
+		cf := conflictFor(t, c, KindSearchParameter, "Observation", "foo")
 		if cf.Winner != -1 || cf.DecidedBy != StepUnresolved || len(cf.Candidates) != 2 {
 			t.Errorf("%+v", cf)
 		}
-		// En Patient solo hay uno con ese base:code: no es un conflicto.
+		// En Patient solo hay uno con ese code: no es un conflicto.
 		var found bool
 		for _, s := range c.SearchParameters("Patient") {
 			found = found || s.Code == "foo" && s.Package == bID
@@ -181,15 +181,15 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 			t.Error("Patient lost the SearchParameter that does not conflict there")
 		}
 		for _, x := range c.Conflicts() {
-			if x.Kind == KindSearchParameter && x.Key == "Patient:foo" {
-				t.Error("Patient:foo reported as a conflict")
+			if x.Kind == KindSearchParameter && x.ResourceType == "Patient" && x.Key == "foo" {
+				t.Error("(Patient, foo) reported as a conflict")
 			}
 		}
 	})
 	t.Run("both experimental: the core still beats the IG", func(t *testing.T) {
 		core := replaceIn(sdFixtureCore(), spBase+"Observation-code", sp("Observation-code", "code", []string{"Observation"}, "experimental", true))
 		c, _ := buildCtx(t, core, igP("a", obsCode("ig-code", "experimental", true)))
-		cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code")
+		cf := conflictFor(t, c, KindSearchParameter, "Observation", "code")
 		if cf.DecidedBy != StepCore || winnerOf(cf) != coreID {
 			t.Errorf("%+v", cf)
 		}
@@ -219,9 +219,9 @@ func TestSearchParametersBaseCodeRules(t *testing.T) {
 		if winnerOf(cf) != aID || cf.DecidedBy != StepStatus {
 			t.Errorf("%+v", cf)
 		}
-		// Una sola definición por URL: no hay conflicto de base:code.
+		// Una sola definición por URL: no hay conflicto del code.
 		for _, x := range c.Conflicts() {
-			if x.Kind == KindSearchParameter {
+			if x.Kind == KindSearchParameter && x.Key == "code" {
 				t.Errorf("unexpected %+v", x)
 			}
 		}
@@ -309,7 +309,7 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 		if cf := conflictFor(t, c, KindCanonical, "SearchParameter", u); cf.Winner != -1 {
 			t.Fatalf("the canonical is resolved: %+v", cf)
 		}
-		cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code")
+		cf := conflictFor(t, c, KindSearchParameter, "Observation", "code")
 		if cf.Winner != -1 || cf.DecidedBy != StepUnresolved || len(cf.Candidates) < 3 {
 			t.Errorf("%+v", cf)
 		}
@@ -333,15 +333,15 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 		c, _ := buildCtx(t, sdFixtureCore(),
 			igP("a", sp("dup", "x", []string{"Observation"}, "url", u)),
 			igP("b", sp("dup", "y", []string{"Patient"}, "url", u)))
-		for _, key := range []string{"Observation:x", "Patient:y"} {
-			cf := conflictFor(t, c, KindSearchParameter, "", key)
+		for _, key := range [][2]string{{"Observation", "x"}, {"Patient", "y"}} {
+			cf := conflictFor(t, c, KindSearchParameter, key[0], key[1])
 			if cf.Winner != -1 || !strings.Contains(explainTrace(cf.Trace), "disagree") {
 				t.Errorf("%s: %+v", key, cf)
 			}
 		}
 		for _, cf := range c.Conflicts() {
-			if cf.Kind == KindSearchParameter && (cf.Key == "Observation:y" || cf.Key == "Patient:x") {
-				t.Errorf("cross product pair %s", cf.Key)
+			if cf.Kind == KindSearchParameter && (cf.ResourceType == "Observation" && cf.Key == "y" || cf.ResourceType == "Patient" && cf.Key == "x") {
+				t.Errorf("cross product pair (%s, %s)", cf.ResourceType, cf.Key)
 			}
 		}
 	})
@@ -380,7 +380,7 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 			want = append(want, f)
 		}
 		c, _ := buildCtx(t, sdFixtureCore(), p)
-		cf := conflictFor(t, c, KindSearchParameter, "", "Observation:code")
+		cf := conflictFor(t, c, KindSearchParameter, "Observation", "code")
 		var files []string
 		for _, cd := range cf.Candidates {
 			files = append(files, cd.File)
@@ -395,7 +395,7 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 			igP("a", j("SearchParameter", u, "code", "x", "status", "active", "version", "1")),
 			igP("b", j("SearchParameter", u, "code", "x", "status", "active", "version", "1")))
 		for _, cf := range c.Conflicts() {
-			if cf.Kind == KindSearchParameter {
+			if cf.Kind == KindSearchParameter && cf.Key == "x" {
 				t.Errorf("unexpected %+v", cf)
 			}
 		}
@@ -420,7 +420,7 @@ func TestUnresolvedResourceTypeDefinitionIsAnError(t *testing.T) {
 func TestSearchParameterWithRepeatedBaseDoesNotConflictWithItself(t *testing.T) {
 	c, _ := buildCtx(t, sdFixtureCore(sp("dupbase", "dupbase", []string{"Observation", "Observation"})))
 	for _, cf := range c.Conflicts() {
-		if cf.Kind == KindSearchParameter {
+		if cf.Kind == KindSearchParameter && cf.Key == "dupbase" {
 			t.Errorf("unexpected %+v", cf)
 		}
 	}

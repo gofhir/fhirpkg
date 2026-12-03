@@ -14,7 +14,7 @@ import (
 // Los tests con los packages oficiales corren con FHIRPKG_PACKAGES=<carpeta con
 // los .tgz> (make check-packages los descarga con SHA-256 fijado). Sin esa
 // variable se omiten: make check no necesita red.
-func packagesDir(t *testing.T) string {
+func packagesDir(t testing.TB) string {
 	dir := os.Getenv("FHIRPKG_PACKAGES")
 	if dir == "" {
 		t.Skip("FHIRPKG_PACKAGES is not set (make check-packages)")

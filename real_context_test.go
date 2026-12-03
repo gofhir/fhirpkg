@@ -164,9 +164,9 @@ func spFor(c *Context, rt, code string) (SearchParameter, bool) {
 	return SearchParameter{}, false
 }
 
-func hasConflict(c *Context, kind Kind, key string) (Conflict, bool) {
+func hasConflict(c *Context, kind Kind, typ, key string) (Conflict, bool) {
 	for _, cf := range c.Conflicts() {
-		if cf.Kind == kind && cf.Key == key {
+		if cf.Kind == kind && cf.Key == key && (typ == "" || cf.ResourceType == typ) {
 			return cf, true
 		}
 	}
@@ -185,15 +185,16 @@ func TestRealMeasuredCases(t *testing.T) {
 		if got, ok := spFor(c, "Condition", "subject"); !ok || got.URL != sp+"Condition-subject" {
 			t.Errorf("%s: Condition:subject = %+v, %v, want Condition-subject", rc.lock, got, ok)
 		}
-		// A-M5: Resource:_filter queda sin resolver en R4B y R5, y se excluye.
-		cf, unresolved := hasConflict(c, KindSearchParameter, "Resource:_filter")
+		// A-M5: _filter queda sin resolver en cada tipo concreto de R4B y R5, y se
+		// excluye (plan 006: el conflicto es por tipo y code).
+		cf, unresolved := hasConflict(c, KindSearchParameter, "Patient", "_filter")
 		wantUnresolved := rc.lock != "r4.lock"
 		if unresolved != wantUnresolved {
-			t.Errorf("%s: Resource:_filter conflict = %v, want %v", rc.lock, unresolved, wantUnresolved)
+			t.Errorf("%s: _filter conflict = %v, want %v", rc.lock, unresolved, wantUnresolved)
 		}
 		if unresolved {
 			if cf.Winner != -1 || cf.DecidedBy != StepUnresolved {
-				t.Errorf("%s: Resource:_filter %+v", rc.lock, cf)
+				t.Errorf("%s: _filter %+v", rc.lock, cf)
 			}
 			if _, ok := spFor(c, "Patient", "_filter"); ok {
 				t.Errorf("%s: _filter is not excluded", rc.lock)
@@ -431,10 +432,10 @@ func TestRealInheritanceMatchesSearchIndex(t *testing.T) {
 				cur = si.BaseTypes[cur]
 			}
 			got := spCodes(c.SearchParameters(rt))
-			// Diferencia deliberada (A-M5, ADR-003): Resource:_filter queda sin
+			// Diferencia deliberada (A-M5, ADR-003): _filter queda sin
 			// resolver (dos definiciones del núcleo, ninguna experimental) y se
 			// excluye; searchindex conserva una de las dos.
-			if _, unresolved := hasConflict(c, KindSearchParameter, "Resource:_filter"); unresolved {
+			if _, unresolved := hasConflict(c, KindSearchParameter, "", "_filter"); unresolved { // abstractos incluidos: sus códigos salen sin _filter
 				want = slices.DeleteFunc(want, func(code string) bool { return code == "_filter" })
 			}
 			// La URL que gana por base:code, donde ambos tienen una. Los

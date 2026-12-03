@@ -93,7 +93,7 @@ func ReadLock(data []byte) (Lock, error) {
 
 // ReadLockFile lee un lock desde un archivo.
 func ReadLockFile(file string) (Lock, error) {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // G703: la ruta la entrega el llamador de la API; leer ese archivo es el propósito de la función
 	if err != nil {
 		return Lock{}, err
 	}

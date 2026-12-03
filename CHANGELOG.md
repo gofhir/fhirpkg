@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/gofhir/fhirpkg/compare/v0.1.0...v0.2.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* NewContext takes variadic options, conflicts are keyed by concrete type and the precedence order changed (an experimental parameter no longer wins over a stable inherited one; with no selection, a level tie goes to the core parameter).
+
+### Features
+
+* unify search parameter precedence and add selections and bindings ([f2fffd8](https://github.com/gofhir/fhirpkg/commit/f2fffd848fcd72c7e05ac9583b41f4f8f0ff60cc))
+
 ## 0.1.0 (2026-11-06)
 
 

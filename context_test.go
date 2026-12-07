@@ -154,9 +154,10 @@ func TestCascadeStatus(t *testing.T) {
 			if tc.winner == "" {
 				second = "1.0.0"
 			}
+			// El contenido difiere en el nombre: dos idénticos serían equivalentes (plan 007).
 			c, _ := buildCtx(t,
-				coreP(j("ValueSet", url, "status", tc.first, "version", "1.0.0")),
-				igP("a", j("ValueSet", url, "status", tc.second, "version", second)))
+				coreP(j("ValueSet", url, "status", tc.first, "version", "1.0.0", "name", "core")),
+				igP("a", j("ValueSet", url, "status", tc.second, "version", second, "name", "a")))
 			wantWinner(t, c, "ValueSet", url, tc.winner, tc.by)
 		})
 	}
@@ -281,8 +282,8 @@ func TestCascadeVersion(t *testing.T) {
 	const url = "http://hl7.org/fhir/ValueSet/v"
 	two := func(v1, v2 string, extra ...any) (*Context, *Set) {
 		return buildCtx(t,
-			coreP(j("ValueSet", url, append([]any{"status", "active", "version", v1}, extra...)...)),
-			igP("a", j("ValueSet", url, append([]any{"status", "active", "version", v2}, extra...)...)))
+			coreP(j("ValueSet", url, append([]any{"status", "active", "version", v1, "name", "core"}, extra...)...)),
+			igP("a", j("ValueSet", url, append([]any{"status", "active", "version", v2, "name", "a"}, extra...)...)))
 	}
 	cases := []struct {
 		name, v1, v2 string
@@ -411,8 +412,8 @@ func TestResolveUnresolvedAndVersioned(t *testing.T) {
 	const url = "http://hl7.org/fhir/ValueSet/u"
 	c, _ := buildCtx(t,
 		coreP(j("ValueSet", url, "status", "active", "version", "2.9")),
-		igP("a", j("ValueSet", url, "status", "active", "version", "3.0")),
-		igP("b", j("ValueSet", url, "status", "active", "version", "3.0")))
+		igP("a", j("ValueSet", url, "status", "active", "version", "3.0", "name", "a")),
+		igP("b", j("ValueSet", url, "status", "active", "version", "3.0", "name", "b")))
 	cf := conflictFor(t, c, KindCanonical, "ValueSet", url)
 	if cf.Winner != -1 || cf.DecidedBy != StepUnresolved || len(cf.Candidates) != 3 {
 		t.Fatalf("%+v", cf)
@@ -583,8 +584,10 @@ func TestResolveFromRestrictsToTheDependencyGraph(t *testing.T) {
 // Un empate global puede no serlo desde un package que ve menos candidatos.
 func TestResolveFromCanResolveWhatIsGloballyUnresolved(t *testing.T) {
 	const u = "http://hl7.org/fhir/ValueSet/t"
-	mk := func() string { return j("ValueSet", u, "status", "active", "version", "1.0.0") }
-	c, _ := buildCtx(t, coreP(), igP("a", mk()), igP("b", mk()))
+	mk := func(name string) string {
+		return j("ValueSet", u, "status", "active", "version", "1.0.0", "name", name)
+	}
+	c, _ := buildCtx(t, coreP(), igP("a", mk("a")), igP("b", mk("b")))
 	wantWinner(t, c, "ValueSet", u, "", StepUnresolved)
 	for _, id := range []string{aID, bID} {
 		if r, err := c.ResolveFrom(id, "ValueSet", u); err != nil || r.Package != id {
@@ -685,7 +688,9 @@ func TestContextIsConcurrent(t *testing.T) {
 }
 
 // Metamórfico: el orden de los packages del Set (y por tanto el de los
-// candidatos) no cambia ni el ganador ni Conflicts().
+// candidatos) no cambia el ganador ni Conflicts(), salvo cuál de dos miembros
+// equivalentes representa a su clase: ese es el primero en el orden del lock (a y
+// c son iguales; plan 007), y el test lo comprueba aparte.
 func TestCandidateOrderDoesNotChangeTheResult(t *testing.T) {
 	const url = "http://hl7.org/fhir/ValueSet/m"
 	const url2 = "http://hl7.org/fhir/ValueSet/m2"
@@ -702,7 +707,17 @@ func TestCandidateOrderDoesNotChangeTheResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprint(base.Conflicts())
+	// Conflicts() sin el índice del ganador de url, que depende del orden del lock.
+	norm := func(c *Context) string {
+		cfs := c.Conflicts()
+		for i := range cfs {
+			if cfs[i].Key == url {
+				cfs[i].Winner = -2
+			}
+		}
+		return fmt.Sprint(cfs)
+	}
+	want := norm(base)
 	ids := make([]string, 0, len(set.packages))
 	for _, p := range set.packages {
 		ids = append(ids, p.ID)
@@ -720,13 +735,25 @@ func TestCandidateOrderDoesNotChangeTheResult(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := fmt.Sprint(c.Conflicts()); got != want {
+		if got := norm(c); got != want {
 			t.Fatalf("order %v changes Conflicts():\n%s\nwant\n%s", order, got, want)
 		}
 		for _, u := range []string{url, url2} {
 			r1, e1 := base.Resolve("ValueSet", u)
 			r2, e2 := c.Resolve("ValueSet", u)
-			if r1.Package != r2.Package || (e1 == nil) != (e2 == nil) {
+			if (e1 == nil) != (e2 == nil) {
+				t.Fatalf("order %v changes the winner of %s", order, u)
+			}
+			if u == url {
+				// a y c son equivalentes: representa el primero en el orden del lock.
+				first := "a#1.0.0"
+				if slices.Index(order, "c#1.0.0") < slices.Index(order, "a#1.0.0") {
+					first = "c#1.0.0"
+				}
+				if r2.Package != first || r1.Package == "" {
+					t.Fatalf("order %v: winner %s, want %s", order, r2.Package, first)
+				}
+			} else if r1.Package != r2.Package {
 				t.Fatalf("order %v changes the winner of %s", order, u)
 			}
 		}

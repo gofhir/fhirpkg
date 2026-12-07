@@ -455,8 +455,10 @@ func TestUnresolvedCanonicalBlocksTheCode(t *testing.T) {
 			for _, tc := range cases {
 				t.Run(v.name+"/"+va.name+"/"+tc.name, func(t *testing.T) {
 					dupSP := sp("dup", "x", tc.dup, "url", spBase+"dup")
-					// Misma URL en dos IG, mismo estado y versión: sin ganador.
-					c, err := fxAssemble(t, v.ver, va, nil, tc.rivals, map[string][]string{"a": {dupSP}, "b": {dupSP}})
+					// Misma URL en dos IG, mismo estado y versión, y contenido distinto (si fueran
+					// idénticos serían equivalentes, plan 007): sin ganador.
+					dupSP2 := sp("dup", "x", tc.dup, "url", spBase+"dup", "description", "other")
+					c, err := fxAssemble(t, v.ver, va, nil, tc.rivals, map[string][]string{"a": {dupSP}, "b": {dupSP2}})
 					if err != nil {
 						t.Fatal(err)
 					}

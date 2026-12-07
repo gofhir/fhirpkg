@@ -384,7 +384,10 @@ func (p *snapshotPass) addElement(e elementDoc) error {
 	}
 	i := strings.LastIndex(e.Path, ".")
 	if i < 0 {
-		return nil // la raíz del tipo
+		// La raíz del tipo (plan 007): solo su cardinalidad, tal como la declara el
+		// snapshot. isSummary e isModifier de la raíz no se guardan.
+		m.card[e.Path] = cardinality{lo, hi}
+		return nil
 	}
 	parent, name := e.Path[:i], e.Path[i+1:]
 	m.children[parent] = append(m.children[parent], name)

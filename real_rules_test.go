@@ -29,7 +29,10 @@ const (
 	carinSP   = "http://hl7.org/fhir/us/carin-bb/SearchParameter/"
 	mcodeSP   = "http://hl7.org/fhir/us/mcode/SearchParameter/"
 	usCoreTgz = "hl7.fhir.us.core-6.1.0.tgz"
-	r4Core    = "hl7.fhir.r4.core-4.0.1.tgz"
+	// usCoreLock es el lock de R4 y US Core 6.1.0 (plan 007): con él NewContext
+	// construye, porque los equivalentes de hl7.fhir.r4.examples son una clase.
+	usCoreLock = "r4-us-core-6.1.0.lock"
+	r4Core     = "hl7.fhir.r4.core-4.0.1.tgz"
 )
 
 // realLockContext abre el lock de testdata con los packages oficiales y el
@@ -301,15 +304,15 @@ func TestRealR5ExtensionsEffectiveIsDecidedByTheCore(t *testing.T) {
 	}
 }
 
-// US Core 6.1.0 sobre R4 (núcleo y guía, sin lock: la clausura de dependencias de
-// US Core 6.1.0 incluye hl7.fhir.r4.examples por hl7.fhir.uv.sdc 3.0.0, que repite
-// los StructureDefinition del núcleo sin nada que los separe, y NewContext falla
-// cerrado; plan 006 §6.5) (SearchParameter-us-core-*.json, base Observation y
-// Patient, sin experimental), sin y con la selección de su CapabilityStatement de
-// servidor (CapabilityStatement-us-core-server.json: 103 searchParam.definition).
+// US Core 6.1.0 sobre R4, por su lock (testdata/r4-us-core-6.1.0.lock, plan 007: la
+// clausura de dependencias incluye hl7.fhir.r4.examples por hl7.fhir.uv.sdc 3.0.0,
+// que repite los canónicos del núcleo y solo difiere en la narrativa generada)
+// (SearchParameter-us-core-*.json, base Observation y Patient, sin experimental),
+// sin y con la selección de su CapabilityStatement de servidor
+// (CapabilityStatement-us-core-server.json: 103 searchParam.definition).
 func TestRealUSCore(t *testing.T) {
 	t.Run("without a selection", func(t *testing.T) {
-		c := partialContext(t, r4Core, nil, usCoreTgz)
+		c := realLockContext(t, usCoreLock)
 		// us-core-observation-{patient,code,date,status} contra clinical-patient,
 		// clinical-code, clinical-date y Observation-status del núcleo: los dos
 		// incluyen Observation en su base, ninguno es experimental y están en el mismo
@@ -329,7 +332,7 @@ func TestRealUSCore(t *testing.T) {
 		if len(pairs) != 103 {
 			t.Fatalf("%d definitions in the CapabilityStatement, want 103", len(pairs))
 		}
-		c := partialContext(t, r4Core, pairs, usCoreTgz)
+		c := realLockContext(t, usCoreLock, pairs...)
 		if len(c.Selections()) != 103 {
 			t.Errorf("%d selection results", len(c.Selections()))
 		}
@@ -362,7 +365,7 @@ func TestRealUSCore(t *testing.T) {
 		wantRule(t, c, "Patient", "_id", usCoreSP+"us-core-patient-id", StepSelected, hl7SP+"Resource-id", hl7SP+"example", usCoreSP+"us-core-patient-id")
 	})
 	t.Run("(Patient, Resource-id) selected beats us-core-patient-id", func(t *testing.T) {
-		c := partialContext(t, r4Core, []Selection{{Type: "Patient", URL: hl7SP + "Resource-id", Source: "test"}}, usCoreTgz)
+		c := realLockContext(t, usCoreLock, Selection{Type: "Patient", URL: hl7SP + "Resource-id", Source: "test"})
 		wantRule(t, c, "Patient", "_id", hl7SP+"Resource-id", StepSelected, hl7SP+"Resource-id", hl7SP+"example", usCoreSP+"us-core-patient-id")
 	})
 }
@@ -471,6 +474,14 @@ type oracleResult struct {
 		Applied bool   `json:"applied"`
 		Diag    string `json:"diag"`
 	} `json:"selections"`
+	// Canonicals: cada canónico con más de un candidato (plan 007).
+	Canonicals []struct {
+		Type       string   `json:"type"`
+		URL        string   `json:"url"`
+		Candidates []string `json:"candidates"`
+		Winner     string   `json:"winner"`
+		By         string   `json:"by"`
+	} `json:"canonicals"`
 }
 
 // diagKind clasifica un diagnóstico de Selections() con las claves del oráculo.
@@ -501,12 +512,17 @@ func diagKind(d string) string {
 // compareWithOracle corre el oráculo sobre los .tgz del Set y compara todo.
 func compareWithOracle(t *testing.T, c *Context, sels []Selection) {
 	t.Helper()
+	compareWithOracleIn(t, c, sels, packagesDir(t))
+}
+
+// compareWithOracleIn lo hace con los .tgz de dir.
+func compareWithOracleIn(t *testing.T, c *Context, sels []Selection, dir string) {
+	t.Helper()
 	py, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 is not installed")
 	}
-	dir := packagesDir(t)
-	args := []string{"-I", filepath.Join("scripts", "oracle_conflicts.py"), "--fhir-version", c.set.lock.FHIRVersion, "--core", c.set.lock.Core}
+	args := []string{"-I", filepath.Join("scripts", "oracle_conflicts.py"), "--fhir-version", c.set.lock.FHIRVersion, "--core", c.set.lock.Core, "--canonicals"}
 	if len(sels) > 0 {
 		f := filepath.Join(t.TempDir(), "selections.json")
 		b, _ := json.Marshal(sels)
@@ -586,7 +602,41 @@ func compareWithOracle(t *testing.T, c *Context, sels []Selection) {
 			t.Errorf("selection %d: %+v (%s), the oracle says %+v", i, r, diagKind(r.Diagnostic), osel)
 		}
 	}
-	t.Logf("%d manifest entries, %d conflicts, %d selections", len(got), len(cfs), len(rs))
+	compareCanonicals(t, c, o)
+	t.Logf("%d manifest entries, %d conflicts, %d selections, %d canonicals", len(got), len(cfs), len(rs), len(o.Canonicals))
+}
+
+// compareCanonicals compara los canónicos con más de un candidato (plan 007): con
+// las clases de equivalencia, el representante y el paso que decidió.
+func compareCanonicals(t *testing.T, c *Context, o oracleResult) {
+	t.Helper()
+	var cfs []Conflict
+	for _, cf := range c.Conflicts() {
+		if cf.Kind == KindCanonical {
+			cfs = append(cfs, cf)
+		}
+	}
+	if len(cfs) != len(o.Canonicals) {
+		t.Errorf("%d canonical conflicts, the oracle has %d", len(cfs), len(o.Canonicals))
+	}
+	for i := 0; i < min(len(cfs), len(o.Canonicals)); i++ {
+		cf, oc := cfs[i], o.Canonicals[i]
+		var cands []string
+		w := ""
+		for j, cd := range cf.Candidates {
+			s := cd.Package + "|" + cd.File
+			cands = append(cands, s)
+			if j == cf.Winner {
+				w = s
+			}
+		}
+		slices.Sort(cands)
+		if cf.ResourceType != oc.Type || cf.Key != oc.URL || w != oc.Winner || string(cf.DecidedBy) != oc.By || !slices.Equal(cands, oc.Candidates) {
+			t.Errorf("canonical %d: (%s, %s) winner %q by %q among %v; the oracle says (%s, %s) winner %q by %q among %v",
+				i, cf.ResourceType, cf.Key, w, cf.DecidedBy, cands, oc.Type, oc.URL, oc.Winner, oc.By, oc.Candidates)
+			break
+		}
+	}
 }
 
 // TestConflictsMatchIndependentOracle exige que Conflicts, SearchParameters y
@@ -597,14 +647,14 @@ func TestConflictsMatchIndependentOracle(t *testing.T) {
 	for _, rc := range realCases {
 		t.Run(rc.lock, func(t *testing.T) { compareWithOracle(t, realLockContext(t, rc.lock), nil) })
 	}
-	t.Run("R4 + US Core", func(t *testing.T) { compareWithOracle(t, partialContext(t, r4Core, nil, usCoreTgz), nil) })
+	t.Run("R4 + US Core", func(t *testing.T) { compareWithOracle(t, realLockContext(t, usCoreLock), nil) })
 	t.Run("R4 + US Core with its server CapabilityStatement", func(t *testing.T) {
 		pairs := serverSelections(t, usCoreTgz, "CapabilityStatement-us-core-server.json")
-		compareWithOracle(t, partialContext(t, r4Core, pairs, usCoreTgz), pairs)
+		compareWithOracle(t, realLockContext(t, usCoreLock, pairs...), pairs)
 	})
 	t.Run("R4 + US Core with a selection that beats the guide", func(t *testing.T) {
 		sels := []Selection{{Type: "Patient", URL: hl7SP + "Resource-id", Source: "x"}, {Type: "Observation", URL: "http://example.org/nope", Source: "y"}}
-		compareWithOracle(t, partialContext(t, r4Core, sels, usCoreTgz), sels)
+		compareWithOracle(t, realLockContext(t, usCoreLock, sels...), sels)
 	})
 	t.Run("R4 + CARIN BB with its CapabilityStatement", func(t *testing.T) {
 		pairs := serverSelections(t, "hl7.fhir.us.carin-bb-2.0.0.tgz", "CapabilityStatement-c4bb.json")

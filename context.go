@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // ErrUnresolved lo devuelven Resolve y ResolveFrom cuando ningún paso de la
@@ -116,6 +117,8 @@ type Context struct {
 	spByType   map[string][]SearchParameter // resultado de SearchParameters
 	model      *Model                       // plan 003: se construye en NewContext
 	subsetted  subsettedTag                 // plan 005: el tag SUBSETTED, armado en la primera Projection
+	textOnce   sync.Once                    // plan 007: los tipos con DomainResource.text, leídos al primer uso
+	textTypes  map[string]bool
 }
 
 // commonDoc son los campos que deciden entre candidatos, comunes a los
@@ -277,7 +280,7 @@ func NewContext(set *Set, opts ...ContextOption) (*Context, error) {
 			docs[cd] = p
 		}
 		if len(g.cands) > 1 {
-			g.dec = decide(g.cands, c.coreSeries)
+			g.dec = c.decide(k.rt, g.cands)
 			c.conflicts = append(c.conflicts, canonicalConflict(k, g.cands, g.dec))
 		}
 	}
@@ -505,17 +508,18 @@ func (c *Context) pick(vis []bool, rt string, cn Canonical) (*cand, error) {
 				same = append(same, cd)
 			}
 		}
-		switch len(same) {
-		case 0:
+		if len(same) == 0 {
 			return nil, fmt.Errorf("%s %s|%s: %w", rt, cn.URL, cn.Version, ErrNotFound)
-		case 1:
-			return same[0], nil
+		}
+		// Los equivalentes (plan 007) son una definición: una sola clase resuelve.
+		if classes := c.classes(rt, same); len(classes) == 1 {
+			return c.representative(classes[0]), nil
 		}
 		return nil, fmt.Errorf("%w: %s %s: %d definitions declare version %s (%s)", ErrUnresolved, rt, cn.URL, len(same), cn.Version, candidateList(same))
 	}
 	d := g.dec
 	if vis != nil {
-		d = decide(cands, c.coreSeries)
+		d = c.decide(rt, cands)
 	}
 	if d.winner == nil {
 		return nil, fmt.Errorf("%w: %s %s: no step separates the %d candidates %s; steps: %s",

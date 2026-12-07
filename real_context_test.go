@@ -97,7 +97,7 @@ func formatGolden(c *Context) string {
 	for _, kind := range []Kind{KindCanonical, KindSearchParameter} {
 		by := countBy(c, kind)
 		fmt.Fprintf(&b, "# %s:", kind)
-		for _, s := range []Step{StepSeries, StepStatus, StepPublisher, StepVersion, StepLastUpdated, StepNotExperimental, StepCore, StepUnresolved} {
+		for _, s := range []Step{StepEquivalent, StepSeries, StepStatus, StepPublisher, StepVersion, StepLastUpdated, StepNotExperimental, StepCore, StepUnresolved} {
 			if by[s] > 0 {
 				fmt.Fprintf(&b, " %s=%d", s, by[s])
 			}

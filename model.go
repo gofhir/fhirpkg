@@ -110,7 +110,12 @@ func (m *Model) FHIRTypeOf(path string) string { return m.fhirType[path] }
 
 // Cardinality son el min y el max del elemento; max es Unbounded si no tiene
 // tope. Un elemento con varios tipos responde tanto por su camino sin sufijo
-// como por cada variante. ok es false si el camino no tiene cardinalidad.
+// como por cada variante. El nombre de un tipo del modelo responde con el min y el
+// max del elemento raíz de su snapshot, tal como los declara (plan 007: 0..* en
+// casi todos; R5 declara 1..1 en CanonicalResource y MetadataResource). Un perfil
+// o un modelo lógico no son tipos del modelo y no responden. IsSummary e
+// IsModifier no cambian: la raíz no los tiene. ok es false si el camino no tiene
+// cardinalidad.
 func (m *Model) Cardinality(path string) (minCard, maxCard int, ok bool) {
 	c, ok := m.card[path]
 	return int(c.min), int(c.max), ok

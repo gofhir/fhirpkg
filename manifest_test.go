@@ -31,6 +31,7 @@ var mfScenarios = []mfScenario{
 	{name: "r4b", lock: "r4b.lock"},
 	{name: "r5", lock: "r5.lock"},
 	{name: "r4-carin-bb", lock: "r4-carin-bb.lock"},
+	{name: "r4-us-core-6.1.0-lock", lock: "r4-us-core-6.1.0.lock"}, // plan 007: no construía antes
 	{name: "r4-us-core-6.1.0", core: "hl7.fhir.r4.core-4.0.1.tgz", igs: []string{"hl7.fhir.us.core-6.1.0.tgz"}},
 	{name: "r4-mcode-4.0.0", core: "hl7.fhir.r4.core-4.0.1.tgz", igs: []string{"hl7.fhir.us.mcode-4.0.0.tgz"}},
 	{name: "r4-us-core-carin-mcode", core: "hl7.fhir.r4.core-4.0.1.tgz", igs: []string{"hl7.fhir.us.core-6.1.0.tgz", "hl7.fhir.us.carin-bb-2.0.0.tgz", "hl7.fhir.us.mcode-4.0.0.tgz"}},

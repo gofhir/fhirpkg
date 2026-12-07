@@ -13,7 +13,10 @@ import (
 type Step string
 
 const (
-	// Pasos del canónico sin versión (plan 002 §3.1), en su orden.
+	// Pasos del canónico sin versión (plan 002 §3.1), en su orden. StepEquivalent
+	// (plan 007) va antes que todos: junta en una clase a los candidatos
+	// equivalentes (equivalence.go) y solo figura en el rastro si juntó alguno.
+	StepEquivalent  Step = "merged-class"
 	StepSeries      Step = "series"
 	StepStatus      Step = "publication-status"
 	StepPublisher   Step = "publisher"
@@ -73,30 +76,55 @@ type decision struct {
 }
 
 // decide corre la cascada del canónico sin versión (plan 002 §3.1) sobre cs,
-// que debe tener al menos un candidato. coreSeries es la serie FHIR del núcleo
-// del lock ("4.0", "4.3", "5.0"). No depende del orden de cs.
-func decide(cs []*cand, coreSeries string) decision {
+// que debe tener al menos un candidato, todos del tipo rt. Primero junta los
+// equivalentes en clases (plan 007); cada clase pasa por los pasos como un solo
+// candidato que conserva la procedencia de todos sus miembros: es copia solo si
+// todos lo son. El ganador es el representante de la clase ganadora
+// (representative), elegido después de la cascada. No depende del orden de cs.
+func (c *Context) decide(rt string, cs []*cand) decision {
 	if len(cs) == 1 {
 		return decision{winner: cs[0], by: StepSingle}
+	}
+	var d decision
+	cur := cs
+	var members map[*cand][]*cand // cabeza de cada clase -> sus miembros; nil sin equivalentes
+	if classes := c.classes(rt, cs); len(classes) < len(cs) {
+		d.trace = append(d.trace, StepTrace{Step: StepEquivalent, In: len(cs), Out: len(classes)})
+		members = make(map[*cand][]*cand, len(classes))
+		cur = make([]*cand, len(classes))
+		for i, cl := range classes {
+			head := *cl[0]
+			head.copy = isCopyClass(cl)
+			cur[i] = &head
+			members[&head] = cl
+		}
+	}
+	winner := func(h *cand) *cand {
+		if members == nil {
+			return h
+		}
+		return c.representative(members[h])
+	}
+	if len(cur) == 1 {
+		d.winner, d.by = winner(cur[0]), StepEquivalent
+		return d
 	}
 	steps := []struct {
 		step Step
 		run  func([]*cand) ([]*cand, string)
 	}{
-		{StepSeries, func(c []*cand) ([]*cand, string) { return stepSeries(c, coreSeries) }},
+		{StepSeries, func(x []*cand) ([]*cand, string) { return stepSeries(x, c.coreSeries) }},
 		{StepStatus, stepStatus},
 		{StepPublisher, stepPublisher},
 		{StepVersion, stepVersion},
 		{StepLastUpdated, stepLastUpdated},
 	}
-	var d decision
-	cur := cs
 	for _, s := range steps {
 		next, detail := s.run(cur)
 		d.trace = append(d.trace, StepTrace{Step: s.step, In: len(cur), Out: len(next), Detail: detail})
 		cur = next
 		if len(cur) == 1 {
-			d.winner, d.by = cur[0], s.step
+			d.winner, d.by = winner(cur[0]), s.step
 			return d
 		}
 	}

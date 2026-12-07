@@ -52,7 +52,18 @@ El modelo se construye en `NewContext` (no perezosamente) para fallar cerrado: u
 
 **Verificación:** `TestModelBinding`, `TestModelBindingBrokenDefinitionsAreErrors`, `TestModelBindingDoesNotDependOnOrder`, `TestRealBindingSpecCases` (Money.currency, Observation.status y code, UsageContext.value[x], Quantity.comparator, Questionnaire.item.type) y `TestRealBindingOracle` contra `scripts/binding_oracle.py` (1180, 1339 y 1650 binding propios y 291, 386 y 475 caminos expandidos por contentReference, hasta 3 niveles, en R4, R4B y R5).
 
+## D6 — Cardinalidad de la raíz (plan 007)
+
+`Model.Cardinality(tipo)` devuelve el `min` y el `max` del elemento raíz del snapshot del tipo, tal como los declara (`elementdefinition.html`: todo `ElementDefinition` declara `min` y `max`; `structuredefinition.html`: el primer elemento del snapshot es el tipo mismo). Antes la raíz se saltaba al indexar, y `searchindex` la guardaba en su `ArrayPaths` desde el snapshot (147 raíces en R4, 142 en R4B y 160 en R5).
+
+- Medido en los packages (`TestRealModelOracle`, contra `scripts/model_oracle.py`, que ya no excluye la raíz): en R4 y R4B todas las raíces son `0..*` (209 y 206 tipos); en R5, 229 son `0..*` y `CanonicalResource` y `MetadataResource` declaran `1..1`. Es lo que dice el snapshot, y el modelo no lo corrige.
+- Responden los tipos del modelo (de recurso, de datos, primitivos y abstractos). Un perfil y un modelo lógico no son tipos del modelo (regla 1) y no responden: la raíz de un perfil no pisa la de su tipo.
+- `IsSummary` e `IsModifier` de la raíz no cambian: el modelo no los guarda para la raíz (el oráculo tampoco los lista), y `Paths()` ya incluía el nombre de cada tipo.
+
+**Verificación:** `TestModelRootCardinality` (raíces `1..1`, `0..1`, `0..*`, `2..5`, abstractas y primitivas, en R4, R4B y R5, y los negativos), `TestModelCardinality` y `TestRealModelOracle`; las mutaciones `P07-root-*` de `make mutations`.
+
 ## Consecuencias
 
+- `Cardinality` también responde por el nombre de cada tipo (D6, plan 007).
 - Los tipos por versión están fijados en `testdata/golden/*-types.txt` (209, 206 y 231): un tipo nuevo en un package cambia el dorado.
 - La regla 5 no necesita excepciones nuevas para D1 y D3: el vocabulario de `StructureDefinition` (`kind`, `derivation`, la extensión `fhir-type`) vive en `fhirnames.go`.

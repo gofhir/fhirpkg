@@ -132,7 +132,11 @@ def main():
                 continue
             path = e["path"]
             if "." not in path:
-                continue  # la raíz: el modelo no guarda su cardinalidad
+                # La raíz (plan 007): el modelo guarda su cardinalidad, tal como la declara
+                # el snapshot, y no su isSummary ni su isModifier ni sus tipos.
+                lo, hi = e["min"], e["max"]
+                out.append("card\t%s\t%d\t%d" % (path, lo, -1 if hi == "*" else int(hi)))
+                continue
             ts = e.get("type", [])
             name = path.rsplit(".", 1)[1]
             lo, hi = e["min"], e["max"]

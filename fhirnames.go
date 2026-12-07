@@ -180,3 +180,21 @@ const (
 	systemSubsetted = "http://terminology.hl7.org/CodeSystem/v3-ObservationValue"
 	codeSubsetted   = "SUBSETTED"
 )
+
+// Vocabulario de la equivalencia de candidatos (plan 007, ADR-003 paso 2). Todo
+// sale de narrative.html y domainresource.html (iguales en R4, R4B y R5).
+const (
+	// narrativeText: DomainResource.text, el elemento de la raíz que lleva la
+	// narrativa (domainresource.html). Es elemText, que nombra el mismo elemento.
+	narrativeText = elemText
+	// narrativeStatus y narrativeDiv: los únicos elementos que debe llevar un
+	// Narrative que no agrega nada a los datos (narrative.html: Narrative.status
+	// 1..1 y Narrative.div 1..1). Narrative.id y Narrative.extension (Element)
+	// pueden llevar información propia.
+	narrativeStatus = "status"
+	narrativeDiv    = "div"
+	// narrativeGenerated: Narrative.status `generated`, del ValueSet
+	// narrative-status: «the contents of the narrative are entirely generated from
+	// the core elements in the content».
+	narrativeGenerated = "generated"
+)

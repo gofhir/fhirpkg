@@ -427,7 +427,7 @@ func TestModelCardinality(t *testing.T) {
 				t.Errorf("Cardinality(%s) = %d..%d %v, want %d..%d", c.path, min, max, ok, c.min, c.max)
 			}
 		}
-		for _, p := range []string{"Patient", "Nope.x", "Patient.deceased[x]"} {
+		for _, p := range []string{"Nope", "Nope.x", "Patient.deceased[x]", "Patient.name:official"} {
 			if _, _, ok := m.Cardinality(p); ok {
 				t.Errorf("Cardinality(%s) is known", p)
 			}
@@ -649,11 +649,12 @@ func TestModelBrokenDefinitionsAreErrors(t *testing.T) {
 			wantErr(t, err, "inheritance cycle")
 		})
 		t.Run(v.name+"/unresolved definition of a type", func(t *testing.T) {
-			// El mismo SD en dos IG, sin nada que los separe: no se puede tomar
-			// el tipo de ninguno.
+			// Dos SD distintos en dos IG, sin nada que los separe: no se puede tomar
+			// el tipo de ninguno. (Dos idénticos serían equivalentes, plan 007.)
 			dup := tsdSameURL(v)
+			other := strings.Replace(dup, `"status":"active"`, `"status":"active","description":"other"`, 1)
 			a := pkg{name: "ig-a", version: "1.0.0", typ: "IG", canonical: hl7, fhirVersions: []string{v.fhir}, deps: map[string]string{"core": v.fhir}, files: fileSet(dup)}
-			b := pkg{name: "ig-b", version: "1.0.0", typ: "IG", canonical: hl7, fhirVersions: []string{v.fhir}, deps: map[string]string{"core": v.fhir}, files: fileSet(dup)}
+			b := pkg{name: "ig-b", version: "1.0.0", typ: "IG", canonical: hl7, fhirVersions: []string{v.fhir}, deps: map[string]string{"core": v.fhir}, files: fileSet(other)}
 			_, err := tryCtx(t, mcore(v, fixture(v)...), a, b)
 			wantErr(t, err, "Shared", "unresolved")
 		})

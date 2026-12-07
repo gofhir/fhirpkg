@@ -299,7 +299,8 @@ func TestSelectionAgainstAnUnresolvedCanonical(t *testing.T) {
 		return sp("dup", "x", bPatient, "url", u, "version", version, "versionAlgorithmString", "this")
 	}
 	same := func(version string) map[string][]string {
-		return map[string][]string{"a": {dup(version)}, "b": {dup(version)}}
+		// Contenido distinto en b: dos idénticos serían equivalentes (plan 007).
+		return map[string][]string{"a": {dup(version)}, "b": {strings.Replace(dup(version), `"code":"x"`, `"code":"x","description":"b"`, 1)}}
 	}
 	diff := map[string][]string{"a": {dup("1")}, "b": {dup("2")}}
 	rival := []spSpec{spx("r", bPatient, nil, "")}

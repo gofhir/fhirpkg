@@ -21,6 +21,7 @@ import (
 var formatLiterals = map[string]bool{
 	`"|"`: true, `"#"`: true, `":"`: true, `"+"`: true, `"-"`: true, `"."`: true, `""`: true, `"0"`: true,
 	`"series"`:             true, // Step: paso de la cascada
+	`"merged-class"`:       true, // Step (plan 007)
 	`"publication-status"`: true, // Step
 	`"publisher"`:          true, // Step
 	`"version-order"`:      true, // Step

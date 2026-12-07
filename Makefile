@@ -32,7 +32,7 @@ vet:
 # con -race (es inmutable y se usa desde varias goroutines).
 test:
 	go test ./...
-	go test -race -count=1 -run 'TestContextIsConcurrent|TestModelIsConcurrent|TestNormalizeIsConcurrent|TestProjectIsConcurrent' .
+	go test -race -count=1 -run 'TestContextIsConcurrent|TestModelIsConcurrent|TestNormalizeIsConcurrent|TestProjectIsConcurrent|TestEquivalenceIsConcurrent' .
 
 # Descarga los packages oficiales (SHA-256 fijado en scripts/packages.sha256) a
 # .cache/packages y corre los tests que los usan: los locks de testdata, el
@@ -81,7 +81,7 @@ parity: fetch
 # los packages oficiales. Revisar siempre el diff.
 .PHONY: golden
 golden: fetch
-	FHIRPKG_PACKAGES=$(CURDIR)/.cache/packages go test -count=1 -run '^(TestRealConflictsGolden|TestRealResourceTypesFile|TestRealModelTypesGolden)$$' . -update
+	FHIRPKG_PACKAGES=$(CURDIR)/.cache/packages go test -count=1 -run '^(TestRealConflictsGolden|TestRealResourceTypesFile|TestRealModelTypesGolden|TestRealUSCoreLockBuilds)$$' . -update
 
 # Fuzzing corto de los lectores y del canónico y las versiones (FUZZTIME por objetivo).
 FUZZTIME ?= 30s
@@ -95,6 +95,7 @@ fuzz:
 	go test -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME) .
 	go test -run '^$$' -fuzz '^FuzzScanner$$' -fuzztime $(FUZZTIME) .
 	go test -run '^$$' -fuzz '^FuzzProject$$' -fuzztime $(FUZZTIME) .
+	go test -run '^$$' -fuzz '^FuzzReadObject$$' -fuzztime $(FUZZTIME) .
 
 # Reporte del grafo (plan 001, pieza F): para cada raíz candidata de
 # scripts/graph-candidates.txt, el grafo, los núcleos ajenos, las versiones

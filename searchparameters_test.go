@@ -301,7 +301,7 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 		// Misma URL, mismo estado y versión en dos IG: el canónico no se resuelve.
 		return []pkg{
 			igP("a", sp("dup", code, bases, "url", u)),
-			igP("b", sp("dup", code, bases, "url", u)),
+			igP("b", sp("dup", code, bases, "url", u, "description", "other")),
 		}
 	}
 	t.Run("another URL does not win the base:code", func(t *testing.T) {
@@ -357,7 +357,7 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 	t.Run("code without base in every candidate: nothing is indexed and the canonical conflict is the trace", func(t *testing.T) {
 		c, _ := buildCtx(t, sdFixtureCore(sp("other", "zz", []string{"Observation"})),
 			igP("a", j("SearchParameter", u, "code", "zz", "status", "active", "version", "1")),
-			igP("b", j("SearchParameter", u, "code", "zz", "status", "active", "version", "1")))
+			igP("b", j("SearchParameter", u, "code", "zz", "status", "active", "version", "1", "description", "other")))
 		if cf := conflictFor(t, c, KindCanonical, "SearchParameter", u); cf.Winner != -1 {
 			t.Errorf("%+v", cf)
 		}
@@ -368,7 +368,6 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 	})
 	t.Run("candidates are listed by package, URL and file (round 2, 6)", func(t *testing.T) {
 		// Dos archivos de la misma URL en el mismo package: solo el archivo los ordena.
-		one := sp("dup", "code", []string{"Observation"}, "url", u)
 		p := igP("a")
 		// Más de 12 elementos: slices.SortFunc deja de ser una inserción y sin el
 		// desempate por archivo el orden cambiaría.
@@ -376,7 +375,8 @@ func TestUnresolvedSearchParameterCanonicalLeavesTheBaseCodeUnresolved(t *testin
 		var want []string
 		for i := 0; i < 40; i++ {
 			f := fmt.Sprintf("f%02d.json", i)
-			p.files[f] = one
+			// Distintos: idénticos serían una sola clase (plan 007).
+			p.files[f] = sp("dup", "code", []string{"Observation"}, "url", u, "description", f)
 			want = append(want, f)
 		}
 		c, _ := buildCtx(t, sdFixtureCore(), p)
@@ -407,7 +407,8 @@ func TestUnresolvedResourceTypeDefinitionIsAnError(t *testing.T) {
 	// El mismo StructureDefinition de un tipo de recurso en dos IG, sin nada que
 	// los separe: no se puede tomar el tipo de ninguno.
 	dup := sd("Widget", "DomainResource")
-	reg := newMem(t, sdFixtureCore(), igP("a", dup), igP("b", dup))
+	other := sd("Widget", "DomainResource", "description", "other") // idénticos serían equivalentes (plan 007)
+	reg := newMem(t, sdFixtureCore(), igP("a", dup), igP("b", other))
 	l := mustResolve(t, []string{coreID, aID, bID}, reg, Options{})
 	set, err := Open(l, reg.writeDir(t))
 	if err != nil {

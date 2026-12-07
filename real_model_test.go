@@ -114,6 +114,33 @@ func TestRealModelSpecCases(t *testing.T) {
 					t.Errorf("Cardinality(%s) = %d..%d %v, want %d..%d", cc.path, min, max, ok, cc.min, cc.max)
 				}
 			}
+			// Plan 007: la raíz de cada tipo responde con la cardinalidad de su snapshot. Las
+			// cuentas salen de leer los packages aparte (plan §2): en R4 y R4B todas las
+			// raíces son 0..* (209 y 206 tipos); en R5 son 229, y CanonicalResource y
+			// MetadataResource declaran 1..1.
+			wantRoots := map[string][2]int{"R4": {209, 0}, "R4B": {206, 0}, "R5": {229, 2}}[rc.name]
+			var many, one []string
+			for _, ty := range m.Types() {
+				switch min, max, ok := m.Cardinality(ty); {
+				case !ok:
+					t.Errorf("Cardinality(%s): the root of a type has no cardinality", ty)
+				case min == 0 && max == Unbounded:
+					many = append(many, ty)
+				case min == 1 && max == 1:
+					one = append(one, ty)
+				default:
+					t.Errorf("Cardinality(%s) = %d..%d", ty, min, max)
+				}
+			}
+			if len(many) != wantRoots[0] || len(one) != wantRoots[1] {
+				t.Errorf("%d roots 0..* and %d roots 1..1, want %v", len(many), len(one), wantRoots)
+			}
+			if rc.name == "R5" && !slices.Equal(one, []string{"CanonicalResource", "MetadataResource"}) {
+				t.Errorf("roots 1..1 = %v", one)
+			}
+			if min, max, ok := m.Cardinality("Patient"); !ok || min != 0 || max != Unbounded {
+				t.Errorf("Cardinality(Patient) = %d..%d %v, want 0..*", min, max, ok)
+			}
 			// D1: SimpleQuantity y MoneyQuantity son perfiles de Quantity, no tipos (ADR-004).
 			if m.HasType("SimpleQuantity") || m.HasType("MoneyQuantity") {
 				t.Error("SimpleQuantity or MoneyQuantity is a type")

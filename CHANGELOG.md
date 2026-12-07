@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/gofhir/fhirpkg/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+
+### Features
+
+* merge candidates that differ only in generated narrative, and expose the root cardinality ([70a72c3](https://github.com/gofhir/fhirpkg/commit/70a72c37b8416d9979e0ffe3ccd69e1185602d2a))
+* merge candidates that differ only in generated narrative, and expose the root cardinality ([38cb77e](https://github.com/gofhir/fhirpkg/commit/38cb77e0b9ae4c1850b12dc09a14edc10ee5339f))
+
 ## [0.2.0](https://github.com/gofhir/fhirpkg/compare/v0.1.0...v0.2.0) (2026-12-03)
 
 

@@ -6,8 +6,8 @@ on:
 
 # check-packages compara con gofhir/searchindex y la paridad usa sus recursos
 # generados (plan 004 D3): se clona al lado, como en el árbol local
-# (../go-searchindex). El repo es privado, así que necesita el secreto
-# SEARCHINDEX_TOKEN (token de solo lectura del contenido de gofhir/searchindex).
+# (../go-searchindex). El repo es público (MIT) desde el 02-12-2026, así que
+# se clona sin token.
 env:
   GO_VERSION: "1.26"
   # Fijadas, no «latest»: un linter que se actualiza solo pone en rojo un commit
